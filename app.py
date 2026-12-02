@@ -901,3 +901,5 @@ if pagina in {"Chatbot hipotecario", "Clasificador experimental", "Simulador fin
 if pagina == "Dashboard predictivo":
     from dashboard_predictivo import dashboard_predictivo
     dashboard_predictivo(d, escenario, conjunto, preparar_figura, cargar_cartera_completa(str(base_file)))
+
+# SIGERH v15 - Actualizacion del simulador financiero
