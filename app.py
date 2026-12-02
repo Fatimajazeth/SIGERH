@@ -5,6 +5,9 @@ import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
 import base64
+import logging
+
+logger = logging.getLogger(__name__)
 
 st.set_page_config(page_title="SIGERH v13 | Centro de análisis", page_icon="🏠", layout="wide")
 st.markdown("""<style>
@@ -300,23 +303,24 @@ def grafico_horizontal(tabla, x, y, color, sufijo="", altura=530):
 with st.sidebar:
     st.header("Configuración")
     with st.expander("Fuentes de datos", expanded=False):
-        root = st.text_input("Carpeta de archivos", str(BASE_DIR), help="Puede cambiarse por la carpeta que contenga los archivos CSV")
-        root = Path(root)
-        base_file = st.text_input("Archivo de cartera", str(root / "BD_hipotecarios_SIGERH_limpia.csv.gz"))
+        st.caption("Cartera sintética y archivos de clasificación incluidos en el prototipo. Las rutas no son editables.")
+    root = BASE_DIR
+    base_file = root / "BD_hipotecarios_SIGERH_limpia.csv.gz"
     st.divider()
     # La separación de cohortes se explica en Metodología.
 
 files = [(s,c,root / f"clasificacion_{s}_{c}.csv") for s in ["variable","persistente"] for c in ["validacion","prueba"]]
 required = [Path(base_file)] + [f for _,_,f in files]
-missing_files = [str(f) for f in required if not f.exists()]
+missing_files = [f for f in required if not f.is_file() or not f.resolve().is_relative_to(BASE_DIR.resolve())]
 if missing_files:
-    st.error("Faltan archivos. Colócalos en la carpeta indicada o modifica la ruta en el panel lateral.")
-    st.code("\n".join(missing_files))
+    logger.error("Archivos de datos ausentes o fuera de la carpeta autorizada")
+    st.error("No están disponibles los archivos de datos autorizados. Contacta al responsable del prototipo.")
     st.stop()
 try:
     all_data, original_count = cargar(str(base_file), [(s,c,str(f)) for s,c,f in files])
 except Exception as e:
-    st.error(f"Error de validación de archivos: {e}")
+    logger.exception("Error de validación de archivos")
+    st.error("No fue posible validar los datos del prototipo. Contacta al responsable.")
     st.stop()
 
 with st.sidebar:
@@ -345,7 +349,7 @@ with st.sidebar:
     niveles = st.multiselect("Nivel experimental", ["Bajo", "Medio", "Alto"])
     if niveles:
         d = d[d.nivel_experimental.isin(niveles)]
-    search = st.text_input("Buscar ID de crédito").strip()
+    search = st.text_input("Buscar ID de crédito", max_chars=100).strip()
     if search:
         d = d[d.id_credito.astype(str).str.contains(search, case=False, regex=False)]
 
@@ -460,7 +464,8 @@ if pagina == 'Cartera completa':
     try:
         cartera = cargar_cartera_completa(str(base_file))
     except Exception as exc:
-        st.error(f"No fue posible cargar la cartera completa: {exc}")
+        logger.exception("Error al cargar la cartera completa")
+        st.error("No fue posible cargar la cartera completa. Contacta al responsable.")
         st.stop()
 
     c1,c2,c3,c4 = st.columns(4)
@@ -487,7 +492,7 @@ if pagina == 'Cartera completa':
     if alcs: vista = vista[vista['alcaldia'].isin(alcs)]
     if insts: vista = vista[vista['institucion'].isin(insts)]
     if ests: vista = vista[vista['estatus_credito'].isin(ests)]
-    busqueda_cartera = st.text_input("Buscar identificador en los 100,000 créditos", key="busqueda_cartera").strip()
+    busqueda_cartera = st.text_input("Buscar identificador en los 100,000 créditos", key="busqueda_cartera", max_chars=100).strip()
     if busqueda_cartera:
         vista = vista[vista['id_credito'].astype(str).str.contains(busqueda_cartera,case=False,regex=False)]
 
@@ -903,3 +908,5 @@ if pagina == "Dashboard predictivo":
     dashboard_predictivo(d, escenario, conjunto, preparar_figura, cargar_cartera_completa(str(base_file)))
 
 # SIGERH v15 - Actualizacion del simulador financiero
+
+# SIGERH - Restriccion de rutas y manejo seguro de errores
