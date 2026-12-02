@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 import unicodedata
-from motor import entrenar, FEATURES, cuota, UMBRAL_RIESGO
+from motor import entrenar, FEATURES, cuota
 
 @st.cache_resource(show_spinner='Entrenando experimento independiente...')
 def modelo(df):
@@ -15,9 +15,19 @@ def prediccion(cartera):
     if not st.session_state.get('ia_ready'): return
     m,n,v,t=modelo(cartera[FEATURES+['incumplimiento']])
     st.write('Modelo seleccionado por AUC de validación:',n)
-    st.dataframe(pd.DataFrame([v],index=['AUC validación']))
-    st.dataframe(pd.DataFrame([t],index=[f'Prueba, umbral {UMBRAL_RIESGO:.2f}']))
+    u = m.umbral_riesgo_
+    st.subheader('Comparación de modelos en validación')
+    st.dataframe(pd.DataFrame(m.validacion_).round(4), hide_index=True, use_container_width=True)
+    st.caption('MLP: capas ocultas de 32 y 16 neuronas, ReLU y Adam; parada temprana con una fracción interna del entrenamiento. La selección externa utiliza AUC-ROC.')
+    st.subheader('Evaluación del modelo seleccionado en prueba')
+    st.dataframe(pd.DataFrame([t],index=[f'Prueba, umbral {u:.2f}']))
     st.caption('División aleatoria estratificada 60/20/20; no es evaluación temporal. PR-AUC se reporta como precisión promedio.')
+    with st.expander('Detalles técnicos del experimento'):
+        st.write('Registros de entrenamiento, validación y prueba:', m.tamanos_)
+        st.write(f'Tiempo de inferencia en prueba: {m.inferencia_s_:.4f} s')
+        st.dataframe(pd.DataFrame(m.confusion_, index=['Real 0','Real 1'], columns=['Predicho 0','Predicho 1']))
+        st.dataframe(m.importancia_.round(4), hide_index=True)
+        st.caption('Importancia por permutación en validación; no implica causalidad.')
     labels=['Ingreso mensual MXN','Monto original MXN','Pago mensual MXN','Plazo original (años)','Tasa anual (%)']
     with st.form('ia_form'):
         values=[st.number_input(label,min_value=0.0,value=float(pd.to_numeric(cartera[f],errors='coerce').median()),key='ia_'+f) for f,label in zip(FEATURES,labels)]
@@ -28,9 +38,9 @@ def prediccion(cartera):
         if any(not pd.to_numeric(cartera[f],errors='coerce').min()<=x[f].iloc[0]<=pd.to_numeric(cartera[f],errors='coerce').max() for f in FEATURES): st.warning('Caso fuera del rango observado; interpretación especialmente limitada.')
         p = float(m.predict_proba(x)[0,1])
         st.metric('Puntuación experimental (no calibrada)', f'{p:.2%}')
-        st.write(f'Umbral de alerta: {UMBRAL_RIESGO:.0%}')
+        st.write(f'Umbral de alerta: {u:.2%}')
 
-        if p >= UMBRAL_RIESGO:
+        if p >= u:
             st.warning('Alerta preventiva: requiere revisión humana.')
         else:
             st.info('Sin alerta según el umbral experimental. No garantiza ausencia de riesgo.')
@@ -257,4 +267,3 @@ def simulador():
     if b > ingreso:
         st.warning('La mensualidad propuesta supera el ingreso mensual declarado.')
     st.caption('Simulación hipotética de tasa fija, sin seguros, comisiones ni indexación futura. La condonación requiere autorización institucional. No constituye una oferta ni asesoría financiera.')
-
