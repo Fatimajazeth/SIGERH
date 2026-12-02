@@ -202,64 +202,59 @@ def chatbot(cartera,d,escenario,conjunto):
 
 def simulador():
     import plotly.graph_objects as go
-    st.header('Simulador financiero hipotético')
-    st.caption('Amortización fija en pesos, sin comisiones, seguros ni indexación futura. No constituye oferta ni recomendación.')
+    st.header('Simulador financiero hipotecario')
+    st.caption('Explora cómo cambiarían tus pagos al modificar las condiciones de tu crédito.')
     actual, propuesta = st.columns(2)
     with actual:
-        st.subheader('Condiciones actuales')
-        unidad = st.radio('Unidad del saldo', ['MXN','UMA'], horizontal=True, key='sim_unidad')
-        saldo = st.number_input('Saldo en unidad seleccionada', min_value=0., value=500000. if unidad=='MXN' else 150., key='sim_saldo_'+unidad)
-        if unidad=='UMA':
-            saldo *= st.number_input('Valor en MXN de la unidad UMA contractual (misma periodicidad)', min_value=0.01, value=3000.)
-        tasa = st.number_input('Tasa anual nominal actual (%)', 0.,100.,8.)
-        meses = st.number_input('Meses restantes',1,600,120)
+        st.subheader('Crédito actual')
+        unidad = st.radio('Unidad del saldo', ['MXN', 'UMA'], horizontal=True, key='sim_unidad')
+        saldo = st.number_input('Saldo pendiente', min_value=0., value=500000. if unidad == 'MXN' else 150., key='sim_saldo_'+unidad)
+        if unidad == 'UMA':
+            saldo *= st.number_input('Valor contractual de la UMA en pesos (misma periodicidad)', min_value=0.01, value=3000.)
+        tasa = st.number_input('Tasa anual nominal actual (%)', 0., 100., 8.)
+        meses = st.number_input('Plazo restante (meses)', 1, 600, 120)
+        ingreso = st.number_input('Ingreso mensual (MXN)', min_value=1., value=15000.)
     with propuesta:
-        st.subheader('Condiciones propuestas')
-        ingreso = st.number_input('Ingreso mensual MXN', min_value=1.,value=15000.)
-        nueva = st.number_input('Tasa anual nominal propuesta (%)',0.,100.,8.)
-        plazo = st.number_input('Nuevo plazo (meses)',1,600,180)
-        quita = st.slider('Condonación hipotética del saldo (%)',0,100,0)
-    casos=[('Referencia fija en pesos',saldo,tasa,meses),('Conversión a pesos' if unidad=='UMA' else 'Ajuste de tasa',saldo,nueva,meses),('Conversión y cambio de plazo' if unidad=='UMA' else 'Tasa y cambio de plazo',saldo,nueva,plazo),('Plazo y condonación',saldo*(1-quita/100),nueva,plazo)]
-    rows=[]
-    for nombre,s,t,m in casos:
-        c=cuota(s,t,m); rows.append([nombre,s,c,c*m,c*m-s,100*c/ingreso])
-    df=pd.DataFrame(rows,columns=['Escenario','Saldo MXN','Mensualidad MXN','Total futuro MXN','Intereses MXN','Carga %'])
-    base, final = df.iloc[0], df.iloc[-1]
-    ahorro=base['Mensualidad MXN']-final['Mensualidad MXN']
-    diferencia=final['Total futuro MXN']-base['Total futuro MXN']
-    reduccion=100*ahorro/base['Mensualidad MXN'] if base['Mensualidad MXN'] else None
+        st.subheader('Propuesta de reestructuración')
+        nueva = st.number_input('Nueva tasa anual nominal (%)', 0., 100., 8.)
+        plazo = st.number_input('Nuevo plazo (meses)', 1, 600, 180)
+        quita = st.slider('Condonación hipotética (%)', 0, 100, 0)
+        capital = saldo * (1-quita/100)
+        st.write(f'**Saldo después de la condonación:** ${capital:,.2f} MXN')
+    a, b = cuota(saldo, tasa, meses), cuota(capital, nueva, plazo)
+    ahorro, total_a, total_b = a-b, a*meses, b*plazo
+    diferencia = total_b-total_a
+    def mx(v):
+        return f'${v:,.2f}'
     st.divider()
-    st.subheader('Resultados de la simulación')
-    st.caption('Escenario final frente a la referencia fija en pesos')
-    a,b,c=st.columns(3)
-    a.metric('Mensualidad propuesta',f"${final['Mensualidad MXN']:,.2f}")
-    b.metric('Ahorro mensual' if ahorro>=0 else 'Aumento mensual',f'${abs(ahorro):,.2f}',f'{reduccion:+.2f}% de reducción' if reduccion is not None else None)
-    c.metric('Carga hipotecaria',f"{final['Carga %']:.2f}%",f"{final['Carga %']-base['Carga %']:+.2f} pp",delta_color='inverse')
-    colores=['#760E30','#C49A45','#B85C7A','#245B43']
-    def estilo(fig, eje):
-        fig.update_layout(height=320,margin=dict(l=8,r=28,t=12,b=12),paper_bgcolor='rgba(0,0,0,0)',plot_bgcolor='rgba(0,0,0,0)',font=dict(color='#29252A'),xaxis_title=eje,yaxis=dict(autorange='reversed',automargin=True),xaxis=dict(rangemode='tozero',gridcolor='#E5DCD0'),showlegend=False)
-        return fig
-    def barras(col, eje, prefijo='', sufijo=''):
-        vals=df[col]
-        fig=go.Figure(go.Bar(y=df['Escenario'],x=vals,orientation='h',marker_color=colores,text=[f'{prefijo}{v:,.2f}{sufijo}' for v in vals],textposition='outside',cliponaxis=False,hovertemplate='%{y}<br>'+prefijo+'%{x:,.2f}'+sufijo+'<extra></extra>'))
-        estilo(fig,eje)
-        fig.update_xaxes(range=[0,max(float(vals.max())*1.35,1)])
-        return fig
-    st.markdown('**Comparación de mensualidades**')
-    st.plotly_chart(barras('Mensualidad MXN','Pago mensual (MXN)','$'),use_container_width=True,config={'displayModeBar':False},key='sim_g_pago')
-    st.markdown('**Carga hipotecaria respecto al ingreso**')
-    st.plotly_chart(barras('Carga %','Porcentaje del ingreso','','%'),use_container_width=True,config={'displayModeBar':False},key='sim_g_carga')
-    st.markdown('**Costo futuro: capital e intereses**')
-    fig=go.Figure()
-    for col,nombre,color in [('Saldo MXN','Capital','#245B43'),('Intereses MXN','Intereses','#C49A45')]:
-        fig.add_bar(y=df['Escenario'],x=df[col],orientation='h',name=nombre,marker_color=color,hovertemplate=nombre+': $%{x:,.2f}<extra></extra>')
-    estilo(fig,'Costo futuro (MXN)')
-    fig.update_layout(barmode='stack',showlegend=True,legend=dict(orientation='h',y=1.15),margin=dict(l=8,r=28,t=45,b=12))
-    st.plotly_chart(fig,use_container_width=True,config={'displayModeBar':False},key='sim_g_costo')
-    st.markdown('**Interpretación financiera**')
-    pago_texto = f'La mensualidad disminuye ${ahorro:,.2f}.' if ahorro>0.005 else f'La mensualidad aumenta ${-ahorro:,.2f}.' if ahorro<-.005 else 'La mensualidad no cambia.'
-    costo_texto = f'El costo futuro aumenta ${diferencia:,.2f}.' if diferencia>.005 else f'El costo futuro disminuye ${-diferencia:,.2f}.' if diferencia<-.005 else 'El costo futuro no cambia.'
-    st.write(f"{pago_texto} La carga hipotecaria pasa de {base['Carga %']:.2f}% a {final['Carga %']:.2f}%. {costo_texto}")
-    with st.expander('Consultar cifras financieras detalladas'):
-        st.dataframe(df.round(2),hide_index=True,use_container_width=True)
-    st.caption('La referencia no proyecta la evolución de UMA. Una mensualidad menor puede aumentar el costo total. La condonación requiere autorización institucional.')
+    st.subheader('Resultado de tu simulación')
+    if unidad == 'UMA':
+        st.caption('La referencia actual se expresa en pesos al valor contractual ingresado; no proyecta futuras actualizaciones de UMA.')
+    fig = go.Figure(go.Bar(y=['Actual (referencia)', 'Propuesta'], x=[a,b], orientation='h', marker_color=['#760E30','#245B43'], text=[mx(a),mx(b)], textposition='outside', cliponaxis=False, hovertemplate='%{y}: $%{x:,.2f} MXN<extra></extra>'))
+    fig.update_layout(template='plotly_white', height=185, margin=dict(l=8,r=25,t=8,b=8), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#29252A',size=14), showlegend=False, bargap=.48, yaxis=dict(autorange='reversed',automargin=True), xaxis=dict(range=[0,max(a,b,1)*1.45],visible=False))
+    st.plotly_chart(fig, use_container_width=True, config={'displayModeBar':False}, key='sim_compacto_pago')
+    if abs(ahorro) < .005:
+        st.markdown('**La mensualidad no cambia.**')
+    else:
+        etiqueta = 'Ahorro mensual' if ahorro > 0 else 'Aumento mensual'
+        porcentaje = f' ({abs(ahorro)/a:.2%})' if a > 0 else ''
+        st.markdown(f'**{etiqueta}: {mx(abs(ahorro))} MXN{porcentaje}**')
+    st.markdown('**Comparación de resultados**')
+    tabla = pd.DataFrame([
+        ['Plazo restante', f'{meses} meses', f'{plazo} meses'],
+        ['Carga hipotecaria', f'{100*a/ingreso:.2f}%', f'{100*b/ingreso:.2f}%'],
+        ['Ingreso restante mensual', mx(ingreso-a), mx(ingreso-b)],
+        ['Intereses futuros', mx(total_a-saldo), mx(total_b-capital)],
+        ['Costo total futuro', mx(total_a), mx(total_b)],
+    ], columns=['Concepto','Actual (referencia)','Propuesta'])
+    st.table(tabla.set_index('Concepto'))
+    st.caption('Importes en MXN. El ingreso restante no descuenta otros gastos familiares.')
+    st.markdown('**¿Qué significa este resultado?**')
+    pago_texto = f'Dispondrías de {mx(ahorro)} adicionales al mes antes de otros gastos.' if ahorro > .005 else f'Destinarías {mx(-ahorro)} adicionales al pago mensual.' if ahorro < -.005 else 'Tu mensualidad permanecería igual.'
+    costo_texto = f'El costo futuro aumentaría {mx(diferencia)}.' if diferencia > .005 else f'El costo futuro disminuiría {mx(-diferencia)}.' if diferencia < -.005 else 'El costo futuro permanecería igual.'
+    plazo_texto = f' El plazo se prolongaría {plazo-meses} meses.' if plazo > meses else f' El plazo se reduciría {meses-plazo} meses.' if plazo < meses else ''
+    st.write(pago_texto+' '+costo_texto+plazo_texto)
+    if b > ingreso:
+        st.warning('La mensualidad propuesta supera el ingreso mensual declarado.')
+    st.caption('Simulación hipotética de tasa fija, sin seguros, comisiones ni indexación futura. La condonación requiere autorización institucional. No constituye una oferta ni asesoría financiera.')
+
