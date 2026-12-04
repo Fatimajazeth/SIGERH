@@ -55,6 +55,13 @@ El clasificador independiente utiliza la etiqueta de incumplimiento de la carter
 
 El prototipo público incorpora controles básicos de validación y restricciones de rutas, pero no cuenta con una auditoría integral de seguridad. No debe utilizarse con datos personales reales ni para otorgar, rechazar o reestructurar créditos automáticamente.
 
+El repositorio incluye los scripts utilizados para la simulación y evaluación experimental del MPRH, incluyendo regresión logística, Random Forest y XGBoost, además de los resultados obtenidos.
+
+Los archivos base_entrenamiento_variable.csv y base_entrenamiento_persistente.csv no están incluidos. Por ello, para volver a ejecutar los entrenamientos es necesario generar o proporcionar previamente esas bases.
+
+Los resultados corresponden a datos y etiquetas simuladas, por lo que no representan predicciones validadas con información hipotecaria real.
+
+
 ### Autores
 
 - Fatima Rodas Montiel
