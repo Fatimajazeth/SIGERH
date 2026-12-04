@@ -1,0 +1,7 @@
+Python 3.13.5
+SO Linux-6.18.64-x86_64-with-glibc2.41
+CPU visibles 5
+scikit-learn 1.8.0
+Filas originales 100000
+Filas elegibles 100000
+Repeticiones 3
